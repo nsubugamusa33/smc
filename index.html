@@ -1,20 +1,9 @@
 <!DOCTYPE html>
 <html lang="en">
-
-  <head>
-    <meta charset="UTF-8">
-    <title>Deepseek v2.0</title>
-    
-
-  </head>
-    
-  <body>
-  <!DOCTYPE html>
-<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Institutional SMC AI v4 – Deployment Ready</title>
+  <title>Institutional SMC AI v4 – Clear Entry Logic</title>
 
   <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
 
@@ -238,6 +227,7 @@
     let activeTrade = null;          // live trade (current bar)
     let tradeHistory = [];           // all trades (including simulated)
     let abortController = null;      // cancels old fetch requests
+    let justClosedTrade = false;     // true if a trade was closed on this bar
 
     // ======================================
     // CHART
@@ -294,7 +284,7 @@
     }
 
     // ======================================
-    // REAL AI ENGINE (now uses ATR for dynamic thresholds)
+    // REAL AI ENGINE (unchanged, but now its output might be overridden)
     // ======================================
     function AI(candles, atr) {
       const last = candles[candles.length - 1];
@@ -304,9 +294,8 @@
       let bearishScore = 0;
       let reasoning = [];
 
-      // 1. MOMENTUM
-      let upMoves = 0;
-      let downMoves = 0;
+      // MOMENTUM
+      let upMoves = 0, downMoves = 0;
       const startIdx = Math.max(1, candles.length - lookback);
       for (let i = startIdx; i < candles.length; i++) {
         if (candles[i].close > candles[i - 1].close) upMoves++;
@@ -320,7 +309,7 @@
         reasoning.push("Bearish momentum.");
       }
 
-      // 2. VOLATILITY (using ATR vs average ATR of previous 50 bars if available)
+      // VOLATILITY
       if (atr && candles.length > 50) {
         const prevATRs = [];
         for (let i = candles.length - 50; i < candles.length - 14; i++) {
@@ -335,7 +324,6 @@
           reasoning.push("Volatility expansion (ATR surge).");
         }
       } else if (atr) {
-        // fallback: simple threshold if not enough data
         const dynamicThreshold = currentPair === "XAU/USD" ? 10 : 0.0020;
         if (atr > dynamicThreshold) {
           bullishScore += 10;
@@ -344,7 +332,7 @@
         }
       }
 
-      // 3. STRUCTURE (breakout / breakdown)
+      // STRUCTURE
       const recentHigh = Math.max(...candles.slice(-10).map(c => c.high));
       const recentLow = Math.min(...candles.slice(-10).map(c => c.low));
       if (last.close > recentHigh * 0.999) {
@@ -356,22 +344,18 @@
         reasoning.push("Near breakdown low.");
       }
 
-      // 4. PREMIUM / DISCOUNT (30-bar range)
+      // PREMIUM / DISCOUNT
       const htfHigh = Math.max(...candles.slice(-30).map(c => c.high));
       const htfLow = Math.min(...candles.slice(-30).map(c => c.low));
       const equilibrium = (htfHigh + htfLow) / 2;
-      let zone = "";
       if (last.close < equilibrium) {
         bullishScore += 10;
-        zone = "DISCOUNT";
         reasoning.push("Price in discount.");
       } else {
         bearishScore += 10;
-        zone = "PREMIUM";
         reasoning.push("Price in premium.");
       }
 
-      // DECISION
       let signal = "WAIT";
       let confidence = 50;
       const entry = last.close;
@@ -383,11 +367,8 @@
       const dominant = bullishScore > bearishScore ? "BUY" : "SELL";
       confidence = Math.min(95, 50 + scoreDiff);
 
-      // Dynamic SL/TP based on ATR (if available)
-      const atrMultiplierSL = 2;
-      const atrMultiplierTP = 6;
-      const baseSL = atr ? atr * atrMultiplierSL : (currentPair === "XAU/USD" ? 5 : 0.0020);
-      const baseTP = atr ? atr * atrMultiplierTP : (currentPair === "XAU/USD" ? 15 : 0.0060);
+      const baseSL = atr ? atr * 2 : (currentPair === "XAU/USD" ? 5 : 0.0020);
+      const baseTP = atr ? atr * 6 : (currentPair === "XAU/USD" ? 15 : 0.0060);
 
       if (scoreDiff > 25 && dominant === "BUY") {
         signal = "BUY 📈";
@@ -418,21 +399,19 @@
     // API URL
     // ======================================
     function getURL(tf) {
-      // IMPORTANT: Move this key to a backend proxy for production
       const apiKey = "666741a095c34d6295c5df7d24b06fa9";
       return `https://api.twelvedata.com/time_series?apikey=${apiKey}&interval=${tf}&symbol=${currentPair}&timezone=utc&format=JSON&outputsize=300`;
     }
 
     // ======================================
-    // SIMULATE HISTORICAL TRADES & MARKERS
-    // Returns array of markers for ALL signals/trades on the dataset
+    // SIMULATE HISTORICAL TRADES (one trade at a time, with one-bar pause after exit)
     // ======================================
     function backtestMarkers(candles) {
       const markers = [];
-      if (candles.length < 50) return markers; // need enough data
+      if (candles.length < 50) return markers;
 
-      let simActive = null; // { type, entry, sl, tp, entryTime }
-      const trades = [];    // store completed trades for exit markers
+      let simActive = null;        // { type, entry, sl, tp, entryTime }
+      let barsSinceExit = 0;       // delay re-entry by at least 1 bar
 
       for (let i = 40; i < candles.length; i++) {
         const slice = candles.slice(0, i + 1);
@@ -440,8 +419,8 @@
         const ai = AI(slice, atr);
         const currentTime = candles[i].time;
 
-        // If no active simulated trade and signal fires, enter
-        if (!simActive && (ai.signal.includes("BUY") || ai.signal.includes("SELL"))) {
+        // Only allow new entry if no trade is open AND at least 1 bar has passed since last exit
+        if (!simActive && barsSinceExit === 0 && (ai.signal.includes("BUY") || ai.signal.includes("SELL"))) {
           simActive = {
             type: ai.signal.includes("BUY") ? "BUY" : "SELL",
             entry: ai.entry,
@@ -449,17 +428,16 @@
             tp: ai.tp,
             entryTime: currentTime,
           };
-          // Add entry marker
           markers.push({
             time: currentTime,
             position: simActive.type === "BUY" ? "belowBar" : "aboveBar",
-            color: simActive.type === "BUY" ? "#22c55e" : "#ef4444",
+            color: "#38bdf8", // blue for entry
             shape: simActive.type === "BUY" ? "arrowUp" : "arrowDown",
-            text: simActive.type,
+            text: simActive.type + " ENTRY",
           });
         }
 
-        // Manage open simulated trade
+        // Manage open trade
         if (simActive) {
           const barHigh = candles[i].high;
           const barLow = candles[i].low;
@@ -493,13 +471,15 @@
               shape: "circle",
               text: exitType === "TP" ? "TP ✔" : "SL ❌",
             });
-            trades.push({ ...simActive, exitTime: currentTime, exitType });
             simActive = null;
+            barsSinceExit = 1;  // start pause
           }
+        } else {
+          // Decrement pause counter
+          if (barsSinceExit > 0) barsSinceExit--;
         }
       }
 
-      // Also push any still-open simulated trade? No, we only care about historical completed ones.
       return markers;
     }
 
@@ -520,15 +500,10 @@
         statusEl.style.color = "#facc15";
 
         const res = await fetch(getURL(interval), { signal: abortController.signal });
-        if (!res.ok) {
-          throw new Error(`API error ${res.status}: ${res.statusText}`);
-        }
+        if (!res.ok) throw new Error(`API error ${res.status}: ${res.statusText}`);
         const data = await res.json();
-        if (!data.values || data.values.length === 0) {
-          throw new Error("No data returned. Check symbol or API limit.");
-        }
+        if (!data.values || data.values.length === 0) throw new Error("No data returned.");
 
-        // Parse candles
         let candles = data.values
           .map(item => ({
             time: Math.floor(new Date(item.datetime).getTime() / 1000),
@@ -539,21 +514,23 @@
           }))
           .sort((a, b) => a.time - b.time);
 
-        // Remove duplicates (Twelve Data sometimes gives overlapping times)
         candles = candles.filter((c, i, arr) => i === 0 || c.time !== arr[i - 1].time);
-
         candleSeries.setData(candles);
+
         const last = candles[candles.length - 1];
         const atr = calculateATR(candles, 14);
 
         // ======================================
-        // LIVE TRADE MANAGEMENT (current bar only)
+        // TRADE MANAGEMENT (current bar)
         // ======================================
+        let tradeClosedNow = false;
+
         if (activeTrade) {
-          // ... (same BUY/SELL management logic as before, but using ATR-based SL/TP from activeTrade)
           const sl = activeTrade.sl;
           const tp = activeTrade.tp;
-          const rr1 = activeTrade.type === "BUY" ? activeTrade.entry + (activeTrade.entry - sl) : activeTrade.entry - (sl - activeTrade.entry);
+          const rr1 = activeTrade.type === "BUY"
+            ? activeTrade.entry + (activeTrade.entry - sl)
+            : activeTrade.entry - (sl - activeTrade.entry);
 
           if (activeTrade.type === "BUY") {
             if (last.close < sl) {
@@ -561,6 +538,7 @@
               statusEl.innerText = "BUY INVALIDATED ❌";
               statusEl.style.color = "#ef4444";
               activeTrade = null;
+              tradeClosedNow = true;
             } else if (!activeTrade.movedBE && last.high >= rr1) {
               activeTrade.sl = activeTrade.entry;
               activeTrade.movedBE = true;
@@ -571,6 +549,7 @@
               statusEl.innerText = "BUY Take Profit Hit 🎯";
               statusEl.style.color = "#22c55e";
               activeTrade = null;
+              tradeClosedNow = true;
             }
           } else if (activeTrade.type === "SELL") {
             if (last.close > sl) {
@@ -578,6 +557,7 @@
               statusEl.innerText = "SELL INVALIDATED ❌";
               statusEl.style.color = "#ef4444";
               activeTrade = null;
+              tradeClosedNow = true;
             } else if (!activeTrade.movedBE && last.low <= rr1) {
               activeTrade.sl = activeTrade.entry;
               activeTrade.movedBE = true;
@@ -588,24 +568,62 @@
               statusEl.innerText = "SELL Take Profit Hit 🎯";
               statusEl.style.color = "#22c55e";
               activeTrade = null;
+              tradeClosedNow = true;
             }
           }
         }
 
         // ======================================
-        // AI for current bar
+        // NEW LOGIC: FORCE WAIT IF TRADE ACTIVE OR JUST CLOSED
         // ======================================
-        const ai = AI(candles, atr);
+        // if trade was just closed, set flag to prevent immediate re-entry
+        if (tradeClosedNow) {
+          justClosedTrade = true;  // will be reset after this bar, so next bar can enter
+        }
 
-        // If no active trade and current signal is strong -> create live trade
-        if (!activeTrade && ai.signal !== "WAIT") {
+        let ai;
+        if (activeTrade) {
+          // Override AI output: we are in a trade, no new signals
+          ai = {
+            signal: "WAIT",
+            confidence: 0,
+            entry: null,
+            sl: null,
+            tp: null,
+            action: "WAIT",
+            marketState: "Trade Active",
+            reasoning: "Currently managing an open trade. Waiting for TP or SL.",
+            dominant: null,
+          };
+        } else if (justClosedTrade) {
+          // Trade just closed on this bar, force WAIT to avoid re-entry on same bar
+          ai = AI(candles, atr); // still compute reasoning
+          ai.signal = "WAIT";
+          ai.action = "WAIT";
+          ai.marketState += " (waiting for next bar)";
+          ai.reasoning += "\nTrade just completed – pausing one bar before next entry.";
+        } else {
+          // Normal operation: allow new signals
+          ai = AI(candles, atr);
+        }
+
+        // Reset the just-closed flag after this bar (it will be true for exactly one bar)
+        if (justClosedTrade && !tradeClosedNow) {
+          // This means we are in the bar *after* the close bar, so reset
+          justClosedTrade = false;
+        }
+
+        // Create live trade if AI signals an entry and no active trade
+        if (!activeTrade && ai.signal !== "WAIT" && !justClosedTrade) {
           activeTrade = {
             type: ai.signal.includes("BUY") ? "BUY" : "SELL",
             entry: ai.entry,
             sl: ai.sl,
             tp: ai.tp,
             movedBE: false,
-            rr1: ai.signal.includes("BUY") ? ai.entry + (ai.entry - ai.sl) : ai.entry - (ai.sl - ai.entry),
+            rr1: ai.signal.includes("BUY")
+              ? ai.entry + (ai.entry - ai.sl)
+              : ai.entry - (ai.sl - ai.entry),
           };
           tradeHistory.push({
             type: activeTrade.type,
@@ -618,48 +636,40 @@
         }
 
         // ======================================
-        // BUILD MARKERS (historical + current signal + live trade)
+        // BUILD MARKERS
         // ======================================
         const allMarkers = [];
 
-        // 1. Historical markers from backtest (only if we have enough candles)
+        // Historical markers (simulated past trades)
         if (candles.length > 50) {
-          const histMarkers = backtestMarkers(candles.slice(0, -1)); // exclude last bar to avoid overlap with live signal
+          const histMarkers = backtestMarkers(candles.slice(0, -1));
           allMarkers.push(...histMarkers);
         }
 
-        // 2. Current signal marker (always show on last bar if BUY/SELL)
-        if (ai.signal.includes("BUY")) {
-          allMarkers.push({
-            time: last.time,
-            position: "belowBar",
-            color: "#22c55e",
-            shape: "arrowUp",
-            text: "BUY",
-          });
-        } else if (ai.signal.includes("SELL")) {
-          allMarkers.push({
-            time: last.time,
-            position: "aboveBar",
-            color: "#ef4444",
-            shape: "arrowDown",
-            text: "SELL",
-          });
-        }
-
-        // 3. Live trade entry/exit markers (if any)
+        // Current entry marker (only if active trade and this is the entry bar)
         if (activeTrade) {
           allMarkers.push({
-            time: activeTrade.time || last.time, // current trade entry time
+            time: last.time, // entry bar
             position: activeTrade.type === "BUY" ? "belowBar" : "aboveBar",
-            color: "#38bdf8", // blue for active
+            color: "#38bdf8",
             shape: activeTrade.type === "BUY" ? "arrowUp" : "arrowDown",
             text: `${activeTrade.type} LIVE`,
           });
         }
 
-        // Add markers from tradeHistory that are closed (win/loss) but not already in backtest?
-        // The backtest already covers historical, so we skip to avoid duplicates.
+        // Add exit markers for just-closed trade? The backtest already covers history.
+        // For live trade that just closed on this bar, we can add a circle marker.
+        if (tradeClosedNow) {
+          const lastTrade = tradeHistory[tradeHistory.length - 1];
+          allMarkers.push({
+            time: last.time,
+            position: lastTrade.type === "BUY" ? "aboveBar" : "belowBar",
+            color: lastTrade.status === "TP HIT" ? "#22c55e" : "#ef4444",
+            shape: "circle",
+            text: lastTrade.status === "TP HIT" ? "TP ✔" : "SL ❌",
+          });
+        }
+
         candleSeries.setMarkers(allMarkers);
 
         // ======================================
@@ -675,8 +685,8 @@
         else if (ai.signal.includes("SELL")) signalEl.classList.add("sell");
         else signalEl.classList.add("wait");
 
-        document.getElementById("entry").innerText = ai.entry
-          ? (currentPair === "XAU/USD" ? ai.entry.toFixed(2) : ai.entry.toFixed(5))
+        document.getElementById("entry").innerText = activeTrade
+          ? (currentPair === "XAU/USD" ? activeTrade.entry.toFixed(2) : activeTrade.entry.toFixed(5))
           : "-";
         document.getElementById("sl").innerText = activeTrade
           ? (currentPair === "XAU/USD" ? activeTrade.sl.toFixed(2) : activeTrade.sl.toFixed(5))
@@ -684,14 +694,23 @@
         document.getElementById("tp").innerText = activeTrade
           ? (currentPair === "XAU/USD" ? activeTrade.tp.toFixed(2) : activeTrade.tp.toFixed(5))
           : "-";
-        document.getElementById("confidence").innerText = ai.confidence + "%";
+        document.getElementById("confidence").innerText = activeTrade ? "-" : (ai.confidence + "%");
         document.getElementById("marketPlan").innerText =
           "MARKET STATE: " + ai.marketState +
           "\n\nACTION: " + ai.action +
           "\n\nDETAILED REASONING:\n" + ai.reasoning;
 
-        statusEl.innerText = "Institutional Engine Active ✔";
-        statusEl.style.color = "#22c55e";
+        if (!activeTrade && !justClosedTrade) {
+          statusEl.innerText = "Institutional Engine Active – Ready for new signal ✔";
+          statusEl.style.color = "#22c55e";
+        } else if (activeTrade) {
+          statusEl.innerText = "Trade Active – Managing position...";
+          statusEl.style.color = "#38bdf8";
+        } else if (justClosedTrade) {
+          statusEl.innerText = "Trade closed – Waiting for next bar to re‑evaluate";
+          statusEl.style.color = "#facc15";
+        }
+
         appEl.classList.remove("loading");
 
       } catch (err) {
@@ -708,8 +727,9 @@
     // ======================================
     function changeTF(tf) {
       interval = tf;
-      activeTrade = null;      // reset live trade on timeframe change
+      activeTrade = null;
       tradeHistory = [];
+      justClosedTrade = false;
       loadData();
     }
 
@@ -725,6 +745,7 @@
       }
       activeTrade = null;
       tradeHistory = [];
+      justClosedTrade = false;
       loadData();
     }
 
@@ -735,8 +756,4 @@
     setInterval(loadData, 30000);
   </script>
 </body>
-</html>
-    
-  </body>
-  
 </html>
