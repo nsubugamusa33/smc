@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Deepseek v2.0</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Institutional SMC AI v4 – Deployment Ready</title>
+
+  <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background: #0b1220;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+    .app {
+      width: 100%;
+      max-width: 430px;
+      margin: auto;
+      min-height: 100vh;
+      background: #0b1220;
+    }
+    .topbar {
+      padding: 16px;
+      background: #0f172a;
+      border-bottom: 1px solid #1e293b;
+    }
+    .symbol {
+      font-size: 22px;
+      font-weight: bold;
+      color: #38bdf8;
+    }
+    .live-price {
+      margin-top: 8px;
+      font-size: 30px;
+      font-weight: bold;
+    }
+    .pair-buttons {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .pair-btn {
+      flex: 1;
+      border: none;
+      padding: 10px;
+      border-radius: 10px;
+      background: #1e293b;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .active-pair {
+      background: #38bdf8;
+      color: #0b1220;
+    }
+    .signal-box {
+      margin: 12px;
+      padding: 16px;
+      border-radius: 16px;
+      background: #111827;
+      border: 1px solid #1f2937;
+    }
+    .signal-title {
+      font-size: 14px;
+      color: #94a3b8;
+    }
+    .signal {
+      margin-top: 10px;
+      font-size: 30px;
+      font-weight: bold;
+    }
+    .buy {
+      color: #22c55e;
+    }
+    .sell {
+      color: #ef4444;
+    }
+    .wait {
+      color: #facc15;
+    }
+    .plan-box {
+      margin-top: 14px;
+      background: #0f172a;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid #1e293b;
+    }
+    .plan-title {
+      color: #38bdf8;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .plan-text {
+      font-size: 14px;
+      color: #d1d5db;
+      line-height: 1.8;
+      white-space: pre-line;
+    }
+    .controls {
+      display: flex;
+      justify-content: space-around;
+      padding: 12px;
+      background: #0f172a;
+    }
+    button {
+      border: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: #1e293b;
+      color: white;
+      cursor: pointer;
+    }
+    .chart-card {
+      margin: 12px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid #1f2937;
+      background: #111827;
+    }
+    #chart {
+      width: 100%;
+      height: 500px;
+    }
+    .ai-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px;
+    }
+    .ai-card {
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .ai-label {
+      color: #94a3b8;
+      font-size: 12px;
+    }
+    .ai-value {
+      margin-top: 6px;
+      font-size: 17px;
+      font-weight: bold;
+    }
+    .status {
+      text-align: center;
+      padding: 14px;
+      color: #22c55e;
+      font-size: 13px;
+    }
+    .loading {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- TOP -->
+    <div class="topbar">
+      <div class="symbol" id="pairName">EUR/USD Institutional AI</div>
+      <div class="live-price" id="livePrice">Loading...</div>
+      <div class="pair-buttons">
+        <button class="pair-btn active-pair" id="eurusdBtn" onclick="changePair('EUR/USD')">EUR/USD</button>
+        <button class="pair-btn" id="xauusdBtn" onclick="changePair('XAU/USD')">XAU/USD</button>
+      </div>
+    </div>
+
+    <!-- SIGNAL -->
+    <div class="signal-box">
+      <div class="signal-title">Institutional Smart Money AI</div>
+      <div class="signal wait" id="signal">WAIT</div>
+      <div class="plan-box">
+        <div class="plan-title">Institutional Verification</div>
+        <div class="plan-text" id="marketPlan">Waiting for confirmation...</div>
+      </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div class="controls">
+      <button onclick="changeTF('1min')">1M</button>
+      <button onclick="changeTF('5min')">5M</button>
+      <button onclick="changeTF('15min')">15M</button>
+      <button onclick="changeTF('1h')">1H</button>
+    </div>
+
+    <!-- CHART -->
+    <div class="chart-card">
+      <div id="chart"></div>
+    </div>
+
+    <!-- GRID -->
+    <div class="ai-grid">
+      <div class="ai-card">
+        <div class="ai-label">Entry</div>
+        <div class="ai-value" id="entry">-</div>
+      </div>
+      <div class="ai-card">
+        <div class="ai-label">Stop Loss</div>
+        <div class="ai-value" id="sl">-</div>
+      </div>
+      <div class="ai-card">
+        <div class="ai-label">Take Profit</div>
+        <div class="ai-value" id="tp">-</div>
+      </div>
+      <div class="ai-card">
+        <div class="ai-label">Confidence</div>
+        <div class="ai-value" id="confidence">-</div>
+      </div>
+    </div>
+
+    <div class="status" id="status">Connecting...</div>
+  </div>
+
+  <script>
+    // ======================================
+    // GLOBALS
+    // ======================================
+    let interval = "5min";
+    let currentPair = "EUR/USD";
+    let activeTrade = null;          // live trade (current bar)
+    let tradeHistory = [];           // all trades (including simulated)
+    let abortController = null;      // cancels old fetch requests
+
+    // ======================================
+    // CHART
+    // ======================================
+    const chart = LightweightCharts.createChart(
+      document.getElementById("chart"),
+      {
+        layout: {
+          background: { color: "#111827" },
+          textColor: "#d1d5db",
+        },
+        grid: {
+          vertLines: { color: "#1e293b" },
+          horzLines: { color: "#1e293b" },
+        },
+        width: window.innerWidth > 430 ? 430 : window.innerWidth,
+        height: 500,
+        timeScale: {
+          timeVisible: true,
+          secondsVisible: false,
+        },
+      }
+    );
+
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: "#22c55e",
+      downColor: "#ef4444",
+      wickUpColor: "#22c55e",
+      wickDownColor: "#ef4444",
+      borderVisible: false,
+    });
+
+    // Handle window resize
+    window.addEventListener("resize", () => {
+      const width = window.innerWidth > 430 ? 430 : window.innerWidth;
+      chart.applyOptions({ width });
+      chart.resize(width, 500);
+    });
+
+    // ======================================
+    // ATR CALCULATION (14 periods)
+    // ======================================
+    function calculateATR(candles, period = 14) {
+      if (candles.length < period + 1) return null;
+      let trSum = 0;
+      for (let i = candles.length - period; i < candles.length; i++) {
+        const high = candles[i].high;
+        const low = candles[i].low;
+        const prevClose = candles[i - 1].close;
+        const tr = Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
+        trSum += tr;
+      }
+      return trSum / period;
+    }
+
+    // ======================================
+    // REAL AI ENGINE (now uses ATR for dynamic thresholds)
+    // ======================================
+    function AI(candles, atr) {
+      const last = candles[candles.length - 1];
+      const lookback = 20;
+
+      let bullishScore = 0;
+      let bearishScore = 0;
+      let reasoning = [];
+
+      // 1. MOMENTUM
+      let upMoves = 0;
+      let downMoves = 0;
+      const startIdx = Math.max(1, candles.length - lookback);
+      for (let i = startIdx; i < candles.length; i++) {
+        if (candles[i].close > candles[i - 1].close) upMoves++;
+        else downMoves++;
+      }
+      if (upMoves > downMoves) {
+        bullishScore += 25;
+        reasoning.push("Bullish momentum.");
+      } else {
+        bearishScore += 25;
+        reasoning.push("Bearish momentum.");
+      }
+
+      // 2. VOLATILITY (using ATR vs average ATR of previous 50 bars if available)
+      if (atr && candles.length > 50) {
+        const prevATRs = [];
+        for (let i = candles.length - 50; i < candles.length - 14; i++) {
+          const slice = candles.slice(Math.max(0, i - 14), i + 1);
+          const sliceATR = calculateATR(slice, 14);
+          if (sliceATR) prevATRs.push(sliceATR);
+        }
+        const avgATR = prevATRs.reduce((a, b) => a + b, 0) / prevATRs.length;
+        if (atr > avgATR * 1.5) {
+          bullishScore += 10;
+          bearishScore += 10;
+          reasoning.push("Volatility expansion (ATR surge).");
+        }
+      } else if (atr) {
+        // fallback: simple threshold if not enough data
+        const dynamicThreshold = currentPair === "XAU/USD" ? 10 : 0.0020;
+        if (atr > dynamicThreshold) {
+          bullishScore += 10;
+          bearishScore += 10;
+          reasoning.push("Volatility above threshold.");
+        }
+      }
+
+      // 3. STRUCTURE (breakout / breakdown)
+      const recentHigh = Math.max(...candles.slice(-10).map(c => c.high));
+      const recentLow = Math.min(...candles.slice(-10).map(c => c.low));
+      if (last.close > recentHigh * 0.999) {
+        bullishScore += 20;
+        reasoning.push("Near breakout high.");
+      }
+      if (last.close < recentLow * 1.001) {
+        bearishScore += 20;
+        reasoning.push("Near breakdown low.");
+      }
+
+      // 4. PREMIUM / DISCOUNT (30-bar range)
+      const htfHigh = Math.max(...candles.slice(-30).map(c => c.high));
+      const htfLow = Math.min(...candles.slice(-30).map(c => c.low));
+      const equilibrium = (htfHigh + htfLow) / 2;
+      let zone = "";
+      if (last.close < equilibrium) {
+        bullishScore += 10;
+        zone = "DISCOUNT";
+        reasoning.push("Price in discount.");
+      } else {
+        bearishScore += 10;
+        zone = "PREMIUM";
+        reasoning.push("Price in premium.");
+      }
+
+      // DECISION
+      let signal = "WAIT";
+      let confidence = 50;
+      const entry = last.close;
+      let sl = null;
+      let tp = null;
+      let action = "WAIT";
+
+      const scoreDiff = Math.abs(bullishScore - bearishScore);
+      const dominant = bullishScore > bearishScore ? "BUY" : "SELL";
+      confidence = Math.min(95, 50 + scoreDiff);
+
+      // Dynamic SL/TP based on ATR (if available)
+      const atrMultiplierSL = 2;
+      const atrMultiplierTP = 6;
+      const baseSL = atr ? atr * atrMultiplierSL : (currentPair === "XAU/USD" ? 5 : 0.0020);
+      const baseTP = atr ? atr * atrMultiplierTP : (currentPair === "XAU/USD" ? 15 : 0.0060);
+
+      if (scoreDiff > 25 && dominant === "BUY") {
+        signal = "BUY 📈";
+        sl = entry - baseSL;
+        tp = entry + baseTP;
+        action = "ENTER BUY";
+      } else if (scoreDiff > 25 && dominant === "SELL") {
+        signal = "SELL 📉";
+        sl = entry + baseSL;
+        tp = entry - baseTP;
+        action = "ENTER SELL";
+      }
+
+      return {
+        signal,
+        confidence,
+        entry,
+        sl,
+        tp,
+        action,
+        marketState: bullishScore > bearishScore ? "Bullish Bias" : bearishScore > bullishScore ? "Bearish Bias" : "Neutral",
+        reasoning: reasoning.join("\n"),
+        dominant,
+      };
+    }
+
+    // ======================================
+    // API URL
+    // ======================================
+    function getURL(tf) {
+      // IMPORTANT: Move this key to a backend proxy for production
+      const apiKey = "666741a095c34d6295c5df7d24b06fa9";
+      return `https://api.twelvedata.com/time_series?apikey=${apiKey}&interval=${tf}&symbol=${currentPair}&timezone=utc&format=JSON&outputsize=300`;
+    }
+
+    // ======================================
+    // SIMULATE HISTORICAL TRADES & MARKERS
+    // Returns array of markers for ALL signals/trades on the dataset
+    // ======================================
+    function backtestMarkers(candles) {
+      const markers = [];
+      if (candles.length < 50) return markers; // need enough data
+
+      let simActive = null; // { type, entry, sl, tp, entryTime }
+      const trades = [];    // store completed trades for exit markers
+
+      for (let i = 40; i < candles.length; i++) {
+        const slice = candles.slice(0, i + 1);
+        const atr = calculateATR(slice, 14);
+        const ai = AI(slice, atr);
+        const currentTime = candles[i].time;
+
+        // If no active simulated trade and signal fires, enter
+        if (!simActive && (ai.signal.includes("BUY") || ai.signal.includes("SELL"))) {
+          simActive = {
+            type: ai.signal.includes("BUY") ? "BUY" : "SELL",
+            entry: ai.entry,
+            sl: ai.sl,
+            tp: ai.tp,
+            entryTime: currentTime,
+          };
+          // Add entry marker
+          markers.push({
+            time: currentTime,
+            position: simActive.type === "BUY" ? "belowBar" : "aboveBar",
+            color: simActive.type === "BUY" ? "#22c55e" : "#ef4444",
+            shape: simActive.type === "BUY" ? "arrowUp" : "arrowDown",
+            text: simActive.type,
+          });
+        }
+
+        // Manage open simulated trade
+        if (simActive) {
+          const barHigh = candles[i].high;
+          const barLow = candles[i].low;
+          let exit = false;
+          let exitType = null;
+
+          if (simActive.type === "BUY") {
+            if (barLow <= simActive.sl) {
+              exit = true;
+              exitType = "SL";
+            } else if (barHigh >= simActive.tp) {
+              exit = true;
+              exitType = "TP";
+            }
+          } else {
+            if (barHigh >= simActive.sl) {
+              exit = true;
+              exitType = "SL";
+            } else if (barLow <= simActive.tp) {
+              exit = true;
+              exitType = "TP";
+            }
+          }
+
+          if (exit) {
+            // Exit marker
+            markers.push({
+              time: currentTime,
+              position: simActive.type === "BUY" ? "aboveBar" : "belowBar",
+              color: exitType === "TP" ? "#22c55e" : "#ef4444",
+              shape: "circle",
+              text: exitType === "TP" ? "TP ✔" : "SL ❌",
+            });
+            trades.push({ ...simActive, exitTime: currentTime, exitType });
+            simActive = null;
+          }
+        }
+      }
+
+      // Also push any still-open simulated trade? No, we only care about historical completed ones.
+      return markers;
+    }
+
+    // ======================================
+    // LOAD DATA & UPDATE UI
+    // ======================================
+    async function loadData() {
+      const statusEl = document.getElementById("status");
+      const appEl = document.querySelector(".app");
+
+      try {
+        // Abort previous request if any
+        if (abortController) abortController.abort();
+        abortController = new AbortController();
+
+        appEl.classList.add("loading");
+        statusEl.innerText = "Loading data...";
+        statusEl.style.color = "#facc15";
+
+        const res = await fetch(getURL(interval), { signal: abortController.signal });
+        if (!res.ok) {
+          throw new Error(`API error ${res.status}: ${res.statusText}`);
+        }
+        const data = await res.json();
+        if (!data.values || data.values.length === 0) {
+          throw new Error("No data returned. Check symbol or API limit.");
+        }
+
+        // Parse candles
+        let candles = data.values
+          .map(item => ({
+            time: Math.floor(new Date(item.datetime).getTime() / 1000),
+            open: +item.open,
+            high: +item.high,
+            low: +item.low,
+            close: +item.close,
+          }))
+          .sort((a, b) => a.time - b.time);
+
+        // Remove duplicates (Twelve Data sometimes gives overlapping times)
+        candles = candles.filter((c, i, arr) => i === 0 || c.time !== arr[i - 1].time);
+
+        candleSeries.setData(candles);
+        const last = candles[candles.length - 1];
+        const atr = calculateATR(candles, 14);
+
+        // ======================================
+        // LIVE TRADE MANAGEMENT (current bar only)
+        // ======================================
+        if (activeTrade) {
+          // ... (same BUY/SELL management logic as before, but using ATR-based SL/TP from activeTrade)
+          const sl = activeTrade.sl;
+          const tp = activeTrade.tp;
+          const rr1 = activeTrade.type === "BUY" ? activeTrade.entry + (activeTrade.entry - sl) : activeTrade.entry - (sl - activeTrade.entry);
+
+          if (activeTrade.type === "BUY") {
+            if (last.close < sl) {
+              tradeHistory[tradeHistory.length - 1].status = "INVALIDATED";
+              statusEl.innerText = "BUY INVALIDATED ❌";
+              statusEl.style.color = "#ef4444";
+              activeTrade = null;
+            } else if (!activeTrade.movedBE && last.high >= rr1) {
+              activeTrade.sl = activeTrade.entry;
+              activeTrade.movedBE = true;
+              statusEl.innerText = "BUY moved to Breakeven ✔";
+              statusEl.style.color = "#38bdf8";
+            } else if (last.high >= tp) {
+              tradeHistory[tradeHistory.length - 1].status = "TP HIT";
+              statusEl.innerText = "BUY Take Profit Hit 🎯";
+              statusEl.style.color = "#22c55e";
+              activeTrade = null;
+            }
+          } else if (activeTrade.type === "SELL") {
+            if (last.close > sl) {
+              tradeHistory[tradeHistory.length - 1].status = "INVALIDATED";
+              statusEl.innerText = "SELL INVALIDATED ❌";
+              statusEl.style.color = "#ef4444";
+              activeTrade = null;
+            } else if (!activeTrade.movedBE && last.low <= rr1) {
+              activeTrade.sl = activeTrade.entry;
+              activeTrade.movedBE = true;
+              statusEl.innerText = "SELL moved to Breakeven ✔";
+              statusEl.style.color = "#38bdf8";
+            } else if (last.low <= tp) {
+              tradeHistory[tradeHistory.length - 1].status = "TP HIT";
+              statusEl.innerText = "SELL Take Profit Hit 🎯";
+              statusEl.style.color = "#22c55e";
+              activeTrade = null;
+            }
+          }
+        }
+
+        // ======================================
+        // AI for current bar
+        // ======================================
+        const ai = AI(candles, atr);
+
+        // If no active trade and current signal is strong -> create live trade
+        if (!activeTrade && ai.signal !== "WAIT") {
+          activeTrade = {
+            type: ai.signal.includes("BUY") ? "BUY" : "SELL",
+            entry: ai.entry,
+            sl: ai.sl,
+            tp: ai.tp,
+            movedBE: false,
+            rr1: ai.signal.includes("BUY") ? ai.entry + (ai.entry - ai.sl) : ai.entry - (ai.sl - ai.entry),
+          };
+          tradeHistory.push({
+            type: activeTrade.type,
+            time: last.time,
+            entry: ai.entry,
+            sl: ai.sl,
+            tp: ai.tp,
+            status: "ACTIVE",
+          });
+        }
+
+        // ======================================
+        // BUILD MARKERS (historical + current signal + live trade)
+        // ======================================
+        const allMarkers = [];
+
+        // 1. Historical markers from backtest (only if we have enough candles)
+        if (candles.length > 50) {
+          const histMarkers = backtestMarkers(candles.slice(0, -1)); // exclude last bar to avoid overlap with live signal
+          allMarkers.push(...histMarkers);
+        }
+
+        // 2. Current signal marker (always show on last bar if BUY/SELL)
+        if (ai.signal.includes("BUY")) {
+          allMarkers.push({
+            time: last.time,
+            position: "belowBar",
+            color: "#22c55e",
+            shape: "arrowUp",
+            text: "BUY",
+          });
+        } else if (ai.signal.includes("SELL")) {
+          allMarkers.push({
+            time: last.time,
+            position: "aboveBar",
+            color: "#ef4444",
+            shape: "arrowDown",
+            text: "SELL",
+          });
+        }
+
+        // 3. Live trade entry/exit markers (if any)
+        if (activeTrade) {
+          allMarkers.push({
+            time: activeTrade.time || last.time, // current trade entry time
+            position: activeTrade.type === "BUY" ? "belowBar" : "aboveBar",
+            color: "#38bdf8", // blue for active
+            shape: activeTrade.type === "BUY" ? "arrowUp" : "arrowDown",
+            text: `${activeTrade.type} LIVE`,
+          });
+        }
+
+        // Add markers from tradeHistory that are closed (win/loss) but not already in backtest?
+        // The backtest already covers historical, so we skip to avoid duplicates.
+        candleSeries.setMarkers(allMarkers);
+
+        // ======================================
+        // UPDATE UI
+        // ======================================
+        document.getElementById("livePrice").innerText =
+          currentPair === "XAU/USD" ? last.close.toFixed(2) : last.close.toFixed(5);
+
+        const signalEl = document.getElementById("signal");
+        signalEl.innerText = ai.signal;
+        signalEl.className = "signal";
+        if (ai.signal.includes("BUY")) signalEl.classList.add("buy");
+        else if (ai.signal.includes("SELL")) signalEl.classList.add("sell");
+        else signalEl.classList.add("wait");
+
+        document.getElementById("entry").innerText = ai.entry
+          ? (currentPair === "XAU/USD" ? ai.entry.toFixed(2) : ai.entry.toFixed(5))
+          : "-";
+        document.getElementById("sl").innerText = activeTrade
+          ? (currentPair === "XAU/USD" ? activeTrade.sl.toFixed(2) : activeTrade.sl.toFixed(5))
+          : "-";
+        document.getElementById("tp").innerText = activeTrade
+          ? (currentPair === "XAU/USD" ? activeTrade.tp.toFixed(2) : activeTrade.tp.toFixed(5))
+          : "-";
+        document.getElementById("confidence").innerText = ai.confidence + "%";
+        document.getElementById("marketPlan").innerText =
+          "MARKET STATE: " + ai.marketState +
+          "\n\nACTION: " + ai.action +
+          "\n\nDETAILED REASONING:\n" + ai.reasoning;
+
+        statusEl.innerText = "Institutional Engine Active ✔";
+        statusEl.style.color = "#22c55e";
+        appEl.classList.remove("loading");
+
+      } catch (err) {
+        console.error(err);
+        const msg = err.name === "AbortError" ? "Request cancelled." : `Error: ${err.message}`;
+        document.getElementById("status").innerText = msg;
+        document.getElementById("status").style.color = "#ef4444";
+        document.querySelector(".app").classList.remove("loading");
+      }
+    }
+
+    // ======================================
+    // HANDLERS
+    // ======================================
+    function changeTF(tf) {
+      interval = tf;
+      activeTrade = null;      // reset live trade on timeframe change
+      tradeHistory = [];
+      loadData();
+    }
+
+    function changePair(pair) {
+      currentPair = pair;
+      document.getElementById("pairName").innerText = pair + " Institutional AI";
+      document.getElementById("eurusdBtn").classList.remove("active-pair");
+      document.getElementById("xauusdBtn").classList.remove("active-pair");
+      if (pair === "EUR/USD") {
+        document.getElementById("eurusdBtn").classList.add("active-pair");
+      } else {
+        document.getElementById("xauusdBtn").classList.add("active-pair");
+      }
+      activeTrade = null;
+      tradeHistory = [];
+      loadData();
+    }
+
+    // ======================================
+    // START
+    // ======================================
+    loadData();
+    setInterval(loadData, 30000);
+  </script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
